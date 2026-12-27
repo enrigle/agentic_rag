@@ -39,7 +39,6 @@ class RetrieverConfig:
     # Cross-encoder logit gate: candidates scoring below are dropped, letting
     # off-topic queries fall through to the next source (web). None disables.
     reranker_min_score: Optional[float] = -8.0
-    few_shot_max: int = 3
 
 
 @dataclass
@@ -95,7 +94,6 @@ class RAGConfig:
     chroma_path: Path = Path("./chroma_db")
     bm25_path: Path = Path("./bm25_index")
     feedback_db_path: Path = Path("data/feedback.db")
-    feedback_config_path: Path = Path("data/feedback_config.json")  # few-shot examples
     catalog_path: Path = Path("data/catalog.json")
     collection_name: str = "notion_kb"
     max_tool_calls: int = 5
@@ -130,7 +128,6 @@ _PATH_FIELDS = (
     "chroma_path",
     "bm25_path",
     "feedback_db_path",
-    "feedback_config_path",
     "catalog_path",
 )
 
@@ -146,7 +143,6 @@ def _resolve_paths(cfg: RAGConfig) -> RAGConfig:
         chroma_path=_anchor(cfg.chroma_path),
         bm25_path=_anchor(cfg.bm25_path),
         feedback_db_path=_anchor(cfg.feedback_db_path),
-        feedback_config_path=_anchor(cfg.feedback_config_path),
         catalog_path=_anchor(cfg.catalog_path),
     )
 

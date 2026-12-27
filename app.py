@@ -155,18 +155,12 @@ with st.sidebar:
     optimize_disabled = rated_count < 10
     if st.button("Optimize", disabled=optimize_disabled, help="Requires 10+ ratings"):
         with st.spinner("Optimizing..."):
-            opt_result = apply_optimization(
-                all_entries,
-                feedback_config_path=_cfg.feedback_config_path,
-                few_shot_max=_cfg.retriever.few_shot_max,
-            )
+            opt_result = apply_optimization(all_entries)
         parts = []
         if opt_result.new_min_similarity is not None:
             # The cached pipeline holds the old threshold; rebuild it on next query.
             get_pipeline.clear()
             parts.append(f"min_similarity → {opt_result.new_min_similarity}")
-        if opt_result.few_shot_count:
-            parts.append(f"{opt_result.few_shot_count} few-shot examples saved")
         st.success(", ".join(parts) if parts else "No changes needed yet")
 
     gaps = [e.query for e in all_entries if e.category == "missing_content"]

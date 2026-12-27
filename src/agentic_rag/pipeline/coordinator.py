@@ -194,6 +194,24 @@ class PipelineCoordinator:
 
         return result
 
+    async def search_notes(
+        self, query: str, translated_query: str | None = None
+    ) -> list[SearchResult]:
+        """Pages the chunks route would send to the LLM. No LLM call, no web."""
+        ctx = PipelineContext(
+            query=query,
+            chat_history=[],
+            results=[],
+            final_answer=None,
+            error=None,
+            tool_calls=0,
+            max_tool_calls=self._max_tool_calls,
+        )
+        decision = RouteDecision(query, "chunks", False, translated_query)
+        rag = [s for s in self._sources if s.name == "rag"]
+        await self._search_sources(decision, ctx, rag)
+        return ctx.results
+
     async def _embed_or_none(self, text: str) -> list[float] | None:
         try:
             return await self._embed_llm.embed(text)

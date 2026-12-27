@@ -1,8 +1,7 @@
-"""Optimization functions: retrieval param tuning, few-shot selection, KB gap reporting."""
+"""Optimization functions: retrieval param tuning, KB gap reporting."""
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import statistics
@@ -22,7 +21,6 @@ _MIN_SCORE_SEPARATION = 0.05  # ignore signal if medians are this close
 @dataclass
 class OptimizationResult:
     new_min_similarity: float | None  # None = no change suggested
-    few_shot_count: int
     kb_gaps: list[str]
 
 
@@ -94,14 +92,6 @@ def set_min_similarity(yaml_text: str, value: float) -> str:
     return out
 
 
-def get_few_shot_examples(
-    entries: list[FeedbackEntry], max_examples: int = 3
-) -> list[dict[str, str]]:
-    """Return the most recent thumbs-up (query, answer) pairs, newest first."""
-    thumbs_up = [e for e in reversed(entries) if e.rating == 1]
-    return [{"query": e.query, "answer": e.answer} for e in thumbs_up[:max_examples]]
-
-
 def get_kb_gaps(entries: list[FeedbackEntry]) -> list[str]:
     """Return queries where the LLM judge found missing content."""
     return [e.query for e in entries if e.category == "missing_content"]
@@ -109,11 +99,9 @@ def get_kb_gaps(entries: list[FeedbackEntry]) -> list[str]:
 
 def apply_optimization(
     entries: list[FeedbackEntry],
-    feedback_config_path: Path,
     config_path: Path | None = None,
-    few_shot_max: int = 3,
 ) -> OptimizationResult:
-    """Run all three optimizations and persist results to disk.
+    """Tune min_similarity, write it to the config file, and list KB gaps.
 
     ``config_path`` defaults to the file load_config() reads (RAG_CONFIG_PATH aware).
     """
@@ -130,22 +118,10 @@ def apply_optimization(
             logger.warning("optimizer: failed to update config: %s", exc)
             new_min_sim = None
 
-    # 2. Few-shot examples
-    examples = get_few_shot_examples(entries, max_examples=few_shot_max)
-    try:
-        feedback_config_path.write_text(
-            json.dumps({"few_shot_examples": examples}, indent=2, ensure_ascii=False)
-        )
-        logger.info("optimizer: wrote %d few-shot examples", len(examples))
-    except OSError as exc:
-        logger.warning("optimizer: failed to write feedback config: %s", exc)
-        examples = []
-
-    # 3. KB gaps
+    # 2. KB gaps
     gaps = get_kb_gaps(entries)
 
     return OptimizationResult(
         new_min_similarity=new_min_sim,
-        few_shot_count=len(examples),
         kb_gaps=gaps,
     )

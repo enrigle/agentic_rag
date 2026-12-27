@@ -25,7 +25,6 @@ retriever:
   # not a general constant. Re-check this gap if reranker_model or the
   # corpus domain changes.
   reranker_min_score: -8.0
-  few_shot_max: 3
 
 ingestion:
   chunk_size: 800

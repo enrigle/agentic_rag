@@ -83,7 +83,7 @@ def create_pipeline(
             top_k=config.retriever.reranker_top_k,
             min_score=config.retriever.reranker_min_score,
         ),
-        synthesizer=Synthesizer(synth_llm, few_shot_path=config.feedback_config_path),
+        synthesizer=Synthesizer(synth_llm),
         memory=ConversationMemory(),
         max_tool_calls=config.max_tool_calls,
         cache=cache,
