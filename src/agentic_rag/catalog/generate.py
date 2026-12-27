@@ -26,6 +26,12 @@ class CardFields:
     items_truncated: bool
 
 
+def fields_only_card(field_lines: list[str]) -> CardFields:
+    """Card for a page without body text: its fields say it all, no LLM needed."""
+    summary = " ".join(["No notes on this page.", "; ".join(field_lines)]).strip()
+    return CardFields(summary=summary, tags=[], items=[], items_truncated=False)
+
+
 def build_card_prompt(
     title: str, page_text: str, max_page_chars: int = DEFAULT_MAX_PAGE_CHARS
 ) -> str:

@@ -25,7 +25,9 @@ class SearchItem:
     query: str
     expected_pages: list[str]  # any of these pages counts as found
     # Written by hand: the router's translation needs an LLM and varies per run.
-    translated_query: str | None
+    translated_query: str | None = None
+    # When set, the page counts only if this text is in what the LLM would get.
+    expected_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,7 +40,8 @@ class SearchSummary:
 
 def _item_from_dict(raw: dict[str, Any]) -> SearchItem:
     item_id, query = raw.get("id"), raw.get("query")
-    pages, translated = raw.get("expected_pages"), raw.get("translated_query")
+    pages = raw.get("expected_pages")
+    translated, text = raw.get("translated_query"), raw.get("expected_text")
     if not isinstance(item_id, str) or not item_id:
         raise ValueError(f"search item needs a non-empty string 'id': {raw!r}")
     if not isinstance(query, str) or not query:
@@ -51,7 +54,11 @@ def _item_from_dict(raw: dict[str, Any]) -> SearchItem:
         raise ValueError(f"search item {item_id!r} needs 'expected_pages' strings")
     if translated is not None and not isinstance(translated, str):
         raise ValueError(f"search item {item_id!r}: 'translated_query' must be text")
-    return SearchItem(item_id, query, pages, translated)
+    if text is not None and (not isinstance(text, str) or not text):
+        raise ValueError(
+            f"search item {item_id!r}: 'expected_text' must be non-empty text"
+        )
+    return SearchItem(item_id, query, pages, translated, text)
 
 
 def load_items(path: Path) -> list[SearchItem]:
@@ -63,10 +70,18 @@ def load_items(path: Path) -> list[SearchItem]:
     return items
 
 
-def page_rank(results: list[SearchResult], expected_pages: list[str]) -> int | None:
+def page_rank(
+    results: list[SearchResult], expected_pages: list[str], text: str | None = None
+) -> int | None:
     wanted = {p.strip() for p in expected_pages}
+    needle = (text or "").lower()
     return next(
-        (n for n, r in enumerate(results, 1) if r.title.strip() in wanted), None
+        (
+            n
+            for n, r in enumerate(results, 1)
+            if r.title.strip() in wanted and needle in r.content.lower()
+        ),
+        None,
     )
 
 
@@ -127,7 +142,7 @@ async def run_search_eval(
     ranks: Ranks = {}
     for item in load_items(items_path):
         results = await searcher.search_notes(item.query, item.translated_query)
-        ranks[item.id] = page_rank(results, item.expected_pages)
+        ranks[item.id] = page_rank(results, item.expected_pages, item.expected_text)
         print(f"{_show(ranks[item.id]):>9}  {item.id}")
     s = summarize(ranks)
     print(f"rank 1: {s.first}/{s.total}  found: {s.found}/{s.total}  MRR: {s.mrr:.3f}")

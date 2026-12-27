@@ -68,6 +68,7 @@ agentic_rag/
 │   ├── ingestion/
 │   │   ├── base.py          # BaseIngester protocol
 │   │   ├── chunker.py       # _chunk_text, _extract_plain_text, _get_title
+│   │   ├── page_content.py  # Page fields, tables and links as text (pure)
 │   │   └── notion.py        # NotionIngester: Notion → ChromaDB + BM25
 │   ├── llm/
 │   │   ├── base.py          # Embedder + ChatModel protocols
@@ -242,8 +243,8 @@ Stored document text is `"{page title}\n\n{chunk}"`, so a page title is searchab
 and BM25 even when the chunk body never repeats it.
 
 Chunk IDs: `{page_id}_chunk_{i}`. Metadata stored per chunk: `title`, `source` (URL), `page_id`,
-`last_edited_time`, `doc_format`. `doc_format` is `INDEX_DOC_FORMAT` (currently 2 = title-prefixed
-chunks). Incremental ingest re-embeds a page whose stored `doc_format` differs, even if its
+`last_edited_time`, `doc_format`. `doc_format` is `INDEX_DOC_FORMAT` (currently 3 = title-prefixed
+chunks with page fields, tables and links; pages without body text included). Incremental ingest re-embeds a page whose stored `doc_format` differs, even if its
 `last_edited_time` is unchanged; bump the constant whenever the stored text format changes.
 
 `status()` returns `IngestStats(total_chunks, distinct_pages, oldest_edit, newest_edit)`

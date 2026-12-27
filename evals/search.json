@@ -208,7 +208,8 @@
     "translated_query": "¿qué comando de spec-kit aclara las áreas poco especificadas?",
     "expected_pages": [
       "SDD - spec driven development"
-    ]
+    ],
+    "expected_text": "Clarify underspecified areas"
   },
   {
     "id": "table-pr-babysitter",
@@ -216,7 +217,8 @@
     "translated_query": "¿cada cuánto se ejecuta el loop PR Babysitter?",
     "expected_pages": [
       "Loop Engineer"
-    ]
+    ],
+    "expected_text": "Cadence: 5–15m"
   },
   {
     "id": "table-judge-prompt",
@@ -224,7 +226,8 @@
     "translated_query": "¿qué skill me ayuda a diseñar un evaluador LLM-as-judge?",
     "expected_pages": [
       "Evals skills"
-    ]
+    ],
+    "expected_text": "write-judge-prompt"
   },
   {
     "id": "missing-mattpocock",
@@ -232,7 +235,8 @@
     "translated_query": "¿qué tengo sobre mattpocock?",
     "expected_pages": [
       "mattpocock/skills"
-    ]
+    ],
+    "expected_text": "github.com/mattpocock/skills"
   },
   {
     "id": "missing-bmad",
@@ -240,7 +244,8 @@
     "translated_query": "¿cuál es el enlace a la documentación del método BMAD?",
     "expected_pages": [
       "Getting Started | BMAD Method"
-    ]
+    ],
+    "expected_text": "docs.bmad-method.org"
   },
   {
     "id": "missing-llm-wiki",
@@ -248,6 +253,7 @@
     "translated_query": "¿tengo el gist llm-wiki?",
     "expected_pages": [
       "llm-wiki · GitHub"
-    ]
+    ],
+    "expected_text": "gist.github.com/karpathy"
   }
 ]
