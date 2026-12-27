@@ -14,11 +14,13 @@ import pytesseract
 from dotenv import load_dotenv
 from PIL import Image
 from notion_client import AsyncClient
+from notion_client.errors import APIErrorCode, APIResponseError
 from notion_client.helpers import async_collect_paginated_api
 
 from agentic_rag.catalog.generate import (
     apply_tag_map,
     build_tag_merge_prompt,
+    fields_only_card,
     generate_card_fields,
     parse_tag_map,
 )
@@ -29,7 +31,12 @@ from agentic_rag.ingestion.chunker import (
     TextBlock,
     _chunk_text,
     _extract_plain_text,
-    _get_title,
+)
+from agentic_rag.ingestion.page_content import (
+    display_title,
+    field_lines,
+    link_text,
+    table_lines,
 )
 from agentic_rag.llm.base import ChatModel, Embedder
 from agentic_rag.retrieval.bm25 import BM25Retriever
@@ -39,7 +46,20 @@ logger = logging.getLogger(__name__)
 # Bump when the stored-document format changes so incremental ingest re-embeds
 # pages indexed under an older format even if their last_edited_time is unchanged.
 # 2 = page title prepended to each chunk (searchable by vector + BM25).
-INDEX_DOC_FORMAT = 2
+# 3 = page fields, tables and links indexed; pages without body text included.
+INDEX_DOC_FORMAT = 3
+
+_FETCH_ATTEMPTS = 5
+# Retrying cannot fix these: Notion will not serve the block to this token.
+_NO_ACCESS = {
+    APIErrorCode.ObjectNotFound,
+    APIErrorCode.RestrictedResource,
+    APIErrorCode.ValidationError,
+}
+
+
+class PageFetchError(RuntimeError):
+    """A page could not be read completely, so it must not replace the old copy."""
 
 
 def _download_image(url: str) -> bytes:
@@ -73,9 +93,11 @@ class NotionIngester(BaseIngester):
         self._chat_llm = chat_llm
         self._card_store = card_store
         self.card_failures = 0
+        self.page_failures = 0
         self._consecutive_failures = 0
         self._card_calls = 0
         self._cards_stopped = False
+        self._image_failures = 0
         self._chroma = chromadb.PersistentClient(path=str(config.chroma_path))
         self._collection = self._chroma.get_or_create_collection(
             name=config.collection_name,
@@ -141,6 +163,7 @@ class NotionIngester(BaseIngester):
 
         total_chunks = 0
         self.card_failures = 0
+        self.page_failures = 0
         self._consecutive_failures = 0
         self._card_calls = 0
         self._cards_stopped = False
@@ -151,7 +174,7 @@ class NotionIngester(BaseIngester):
 
         for page in pages:
             page_id: str = page["id"]
-            title = _get_title(page)
+            title = display_title(page)
             page_url: str = page.get(
                 "url", f"https://notion.so/{page_id.replace('-', '')}"
             )
@@ -178,7 +201,7 @@ class NotionIngester(BaseIngester):
             needs_card = False
             if catalog_on:
                 card = self._card_store.get(page_id)  # type: ignore[union-attr]
-                needs_card = not self._cards_stopped and (
+                needs_card = (
                     full or card is None or card.last_edited_time != last_edited_time
                 )
             if not (needs_chunks or needs_card):
@@ -186,15 +209,34 @@ class NotionIngester(BaseIngester):
                 continue
 
             child_ids: list[str] = []
-            blocks = await self._fetch_text_from_blocks(
-                notion, ollama_client, page_id, child_ids=child_ids
-            )
-            if not blocks:
-                logger.debug("Page '%s' produced no indexable text — skipping", title)
+            image_failures = self._image_failures
+            try:
+                body = await self._fetch_text_from_blocks(
+                    notion, ollama_client, page_id, child_ids=child_ids
+                )
+            except PageFetchError as exc:
+                self.page_failures += 1
+                logger.warning("Keeping the old copy of '%s': %s", title, exc)
                 continue
+            fields = field_lines(page)
+            if not title and not body:
+                logger.debug("Page %s has no title, link or text — removing", page_id)
+                self._delete_page_chunks(page_id)
+                if card_store is not None:
+                    card_store.delete({page_id})
+                continue
+            if (
+                not body
+                and self._image_failures > image_failures
+                and self._has_image_text(page_id)
+            ):
+                self.page_failures += 1
+                logger.warning("Keeping the old copy of '%s': image unreadable", title)
+                continue
+            blocks = [TextBlock("paragraph", line) for line in fields] + body
 
             if needs_card and await self._build_card(
-                page, title, page_url, blocks, child_ids
+                page, title, page_url, body, fields, child_ids
             ):
                 cards_built += 1
             if not needs_chunks:
@@ -205,6 +247,9 @@ class NotionIngester(BaseIngester):
                 size=self._config.ingestion.chunk_size,
                 overlap=self._config.ingestion.chunk_overlap,
             )
+            if not chunks:
+                # Title only, or nothing but headings (the chunker drops those).
+                chunks = ["\n".join(b.text for b in blocks)]
 
             ids: list[str] = []
             embeddings: list[list[float]] = []
@@ -215,14 +260,20 @@ class NotionIngester(BaseIngester):
                 # Prepend the page title so it is searchable by both vector and
                 # BM25 (which index the stored document). Without this, a page
                 # is invisible to queries that use its name.
-                doc_text = f"{title}\n\n{chunk}"
+                doc_text = f"{title}\n\n{chunk}".strip()
                 try:
                     vector: list[float] = await self._llm.embed(doc_text)
                 except Exception as exc:
+                    # A partial page must not replace a complete old copy.
                     logger.warning(
-                        "Embedding failed for chunk %d of '%s': %s", i, title, exc
+                        "Keeping the old copy of '%s': embedding chunk %d failed: %s",
+                        title,
+                        i,
+                        exc,
                     )
-                    continue
+                    self.page_failures += 1
+                    ids = []
+                    break
 
                 ids.append(f"{page_id}_chunk_{i}")
                 embeddings.append(vector)
@@ -239,13 +290,7 @@ class NotionIngester(BaseIngester):
 
             if ids:
                 # Delete existing chunks for this page before upserting new ones.
-                # include=[] → fetch ids only (ids always returned), not the
-                # stored documents/metadatas we don't need here.
-                existing_for_page = self._collection.get(
-                    where={"page_id": page_id}, include=[]
-                )
-                if existing_for_page["ids"]:
-                    self._collection.delete(ids=existing_for_page["ids"])
+                self._delete_page_chunks(page_id)
                 self._collection.upsert(
                     ids=ids,
                     embeddings=embeddings,  # type: ignore[arg-type]
@@ -259,6 +304,11 @@ class NotionIngester(BaseIngester):
             await self._finish_catalog(stale_ids, tags_before, cards_built)
 
         self._rebuild_bm25()
+        if self.page_failures:
+            logger.warning(
+                "%d page(s) could not be read; the next sync tries them again",
+                self.page_failures,
+            )
         logger.info(
             "Done. Indexed %d pages, %d chunks into ChromaDB at %s.",
             len(pages),
@@ -286,6 +336,16 @@ class NotionIngester(BaseIngester):
     # Private helpers
     # ------------------------------------------------------------------
 
+    def _delete_page_chunks(self, page_id: str) -> None:
+        # include=[] → ids only; the stored documents are not needed here.
+        existing = self._collection.get(where={"page_id": page_id}, include=[])
+        if existing["ids"]:
+            self._collection.delete(ids=existing["ids"])
+
+    def _has_image_text(self, page_id: str) -> bool:
+        old = self._collection.get(where={"page_id": page_id}, include=["documents"])
+        return any("[Image: " in doc for doc in old["documents"] or [])
+
     def _raw_tags(self) -> set[str]:
         assert self._card_store is not None
         return {t for c in self._card_store.all() for t in c.tags}
@@ -295,21 +355,31 @@ class NotionIngester(BaseIngester):
         page: dict[str, Any],
         title: str,
         page_url: str,
-        blocks: list[TextBlock],
+        body: list[TextBlock],
+        field_lines: list[str],
         child_ids: list[str],
     ) -> bool:
-        """Generate and upsert the page's card. On failure keep the old card, return False."""
+        """Build and upsert the page's card. On failure keep the old card, return False.
+
+        Only pages with body text need the LLM.
+        """
         assert self._chat_llm is not None and self._card_store is not None
-        if self._card_calls:
-            await asyncio.sleep(self._config.catalog.card_delay_seconds)
-        self._card_calls += 1
+        if body:
+            if self._cards_stopped:
+                return False
+            if self._card_calls:
+                await asyncio.sleep(self._config.catalog.card_delay_seconds)
+            self._card_calls += 1
         try:
-            fields = await generate_card_fields(
-                self._chat_llm,
-                title,
-                "\n".join(b.text for b in blocks),
-                max_page_chars=self._config.catalog.max_page_chars,
-            )
+            if body:
+                fields = await generate_card_fields(
+                    self._chat_llm,
+                    title,
+                    "\n".join([*field_lines, *(b.text for b in body)]),
+                    max_page_chars=self._config.catalog.max_page_chars,
+                )
+            else:
+                fields = fields_only_card(field_lines)
             embedding = await self._llm.embed(f"{title}\n{fields.summary}")
         except (RuntimeError, ValueError) as exc:
             logger.warning("Card generation failed for '%s': %s", title, exc)
@@ -324,7 +394,8 @@ class NotionIngester(BaseIngester):
                     limit,
                 )
             return False
-        self._consecutive_failures = 0
+        if body:
+            self._consecutive_failures = 0
         parent = page.get("parent", {})
         self._card_store.upsert(
             PageCard(
@@ -415,8 +486,35 @@ class NotionIngester(BaseIngester):
             )
             return response.message.content.strip() if response.message.content else ""
         except Exception as exc:
+            self._image_failures += 1
             logger.warning("Image captioning failed (%s): %s", url, exc)
             return ""
+
+    async def _list_children(
+        self, notion: AsyncClient, block_id: str, is_page: bool = False
+    ) -> list[dict[str, Any]]:
+        """Child blocks, retrying with backoff. [] for a nested block without access.
+
+        Raises:
+            PageFetchError: If Notion keeps failing (rate limit, timeout, network),
+                or if the token has no access to the page itself.
+        """
+        for attempt in range(_FETCH_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(2**attempt)
+            try:
+                children: list[dict[str, Any]] = await async_collect_paginated_api(
+                    notion.blocks.children.list, block_id=block_id
+                )
+                return children
+            except Exception as exc:  # noqa: BLE001 - any client or network error
+                if isinstance(exc, APIResponseError) and exc.code in _NO_ACCESS:
+                    if is_page:
+                        raise PageFetchError(f"no access to {block_id}: {exc}") from exc
+                    logger.warning("No access to block %s: %s", block_id, exc)
+                    return []
+                last_error = exc
+        raise PageFetchError(f"could not read block {block_id}: {last_error}")
 
     async def _fetch_text_from_blocks(
         self,
@@ -434,20 +532,13 @@ class NotionIngester(BaseIngester):
         if depth > max_depth:
             return []
 
-        try:
-            blocks: list[dict[str, Any]] = await async_collect_paginated_api(
-                notion.blocks.children.list,
-                block_id=block_id,
-            )
-        except Exception as exc:
-            logger.warning("Could not fetch blocks for %s: %s", block_id, exc)
-            return []
+        blocks = await self._list_children(notion, block_id, is_page=depth == 0)
 
         typed_lines: list[TextBlock] = []
         for block in blocks:
             block_type = block.get("type", "")
 
-            text = _extract_plain_text(block)
+            text = _extract_plain_text(block) or link_text(block)
             if text.strip():
                 typed_lines.append(TextBlock(block_type, text))
 
@@ -475,6 +566,15 @@ class NotionIngester(BaseIngester):
                     typed_lines.append(
                         TextBlock("paragraph", f"[Sub-page: {child_title}]")
                     )
+                continue
+
+            if block_type == "table":
+                rows = await self._list_children(notion, block["id"])
+                has_header = bool(block.get("table", {}).get("has_column_header"))
+                typed_lines.extend(
+                    TextBlock("paragraph", line)
+                    for line in table_lines(rows, has_header)
+                )
                 continue
 
             # child_database: skip content, just note its existence

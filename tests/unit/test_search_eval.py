@@ -41,6 +41,13 @@ def test_page_rank_is_best_rank_of_any_expected_page() -> None:
     assert page_rank([], ["A"]) is None
 
 
+def test_page_rank_needs_expected_text_in_the_page() -> None:
+    # The right page with the wrong chunks cannot answer the question.
+    results = [_sr("A"), _sr("B")]
+    assert page_rank(results, ["A"], "BODY") == 1  # case ignored
+    assert page_rank(results, ["A"], "5-15m") is None
+
+
 def test_summarize_counts_misses_as_zero() -> None:
     s = summarize({"a": 1, "b": 2, "c": None, "d": 1})
     assert (s.total, s.first, s.found) == (4, 2, 3)
@@ -65,11 +72,13 @@ def test_load_items_rejects_bad_entries(tmp_path: Path) -> None:
     path = tmp_path / "search.json"
     good = {"id": "a", "query": "q", "expected_pages": ["P"]}
     path.write_text(json.dumps([good]))
-    assert load_items(path) == [SearchItem("a", "q", ["P"], None)]
+    assert load_items(path) == [SearchItem("a", "q", ["P"])]
     for bad in (
         [{**good, "expected_pages": []}],
         [{**good, "query": ""}],
         [{**good, "translated_query": 3}],
+        [{**good, "expected_text": 3}],
+        [{**good, "expected_text": ""}],
         [good, good],
         [],
     ):

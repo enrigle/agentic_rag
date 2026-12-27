@@ -18,6 +18,7 @@ RICH_TEXT_BLOCK_TYPES = {
     "quote",
     "toggle",
     "callout",
+    "to_do",
 }
 
 HEADING_BLOCK_TYPES = {"heading_1", "heading_2", "heading_3"}

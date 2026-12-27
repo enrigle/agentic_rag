@@ -27,7 +27,7 @@
   "table-speckit-clarify": 1,
   "table-pr-babysitter": 1,
   "table-judge-prompt": 1,
-  "missing-mattpocock": null,
-  "missing-bmad": null,
-  "missing-llm-wiki": null
+  "missing-mattpocock": 1,
+  "missing-bmad": 1,
+  "missing-llm-wiki": 1
 }

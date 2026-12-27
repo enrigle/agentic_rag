@@ -74,7 +74,10 @@
     "id": "lookup-claude-certificate",
     "query": "do I have info on the Claude architect certificate?",
     "expected_route": "catalog",
-    "expected_answer_start": "No"
+    "expected_pages": [
+      "https://claudecertifiedarchitect.lovable.app/"
+    ],
+    "expected_answer_start": "Yes"
   },
   {
     "id": "lookup-terraform",

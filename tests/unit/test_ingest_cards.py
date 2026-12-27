@@ -8,11 +8,17 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from agentic_rag.catalog.generate import CardFields
 from agentic_rag.catalog.store import CardStore, PageCard
 from agentic_rag.config import CatalogConfig
 from agentic_rag.ingestion.chunker import TextBlock
-from agentic_rag.ingestion.notion import INDEX_DOC_FORMAT, NotionIngester
+from agentic_rag.ingestion.notion import (
+    INDEX_DOC_FORMAT,
+    NotionIngester,
+    PageFetchError,
+)
 
 CARD_JSON = json.dumps({"summary": "About cats.", "tags": ["pets"], "items": ["tabby"]})
 
@@ -85,14 +91,22 @@ async def _fetch_stub(
     return fixed_blocks
 
 
+async def _fail_image(
+    ing: NotionIngester, *args: Any, **kwargs: Any
+) -> list[TextBlock]:
+    ing._image_failures += 1
+    return []
+
+
 async def _run(
     ing: NotionIngester,
     pages: list[dict[str, Any]],
     blocks: list[TextBlock],
     child_ids: list[str] | None = None,
     sleep: AsyncMock | None = None,
+    fetch: AsyncMock | None = None,
 ) -> AsyncMock:
-    fetch = AsyncMock(side_effect=_fake_fetch(blocks, child_ids or []))
+    fetch = fetch or AsyncMock(side_effect=_fake_fetch(blocks, child_ids or []))
     with (
         patch.dict("os.environ", {"NOTION_TOKEN": "x"}),
         patch("agentic_rag.ingestion.notion.AsyncClient"),
@@ -161,13 +175,101 @@ async def test_stale_page_card_is_deleted(tmp_path: Path) -> None:
     assert CardStore(tmp_path / "catalog.json").all() == []
 
 
-async def test_page_without_text_gets_no_card(tmp_path: Path) -> None:
+def _bare_page(title: str, link: str | None = None) -> dict[str, Any]:
+    page = _page()
+    page["properties"] = {
+        "title": {"type": "title", "title": [{"plain_text": title}]},
+        "Link": {"type": "url", "url": link},
+    }
+    return page
+
+
+async def test_page_without_title_fields_or_text_is_skipped(tmp_path: Path) -> None:
     store = CardStore(tmp_path / "catalog.json")
     chat = _chat()
     ing = _make(tmp_path, chat, store)
-    _chunks_current(ing)
-    await _run(ing, [_page()], [])
+    coll(ing).get.return_value = {"ids": [], "metadatas": []}
+    await _run(ing, [_bare_page("")], [])
     assert chat.chat.await_count == 0 and store.all() == []
+    coll(ing).upsert.assert_not_called()
+
+
+async def test_page_without_body_is_indexed_from_fields_without_llm(
+    tmp_path: Path,
+) -> None:
+    store = CardStore(tmp_path / "catalog.json")
+    chat = _chat()
+    ing = _make(tmp_path, chat, store)
+    coll(ing).get.return_value = {"ids": [], "metadatas": []}
+    await _run(ing, [_bare_page("mattpocock/skills", "https://x.dev")], [])
+
+    docs = coll(ing).upsert.call_args.kwargs["documents"]
+    assert docs == ["mattpocock/skills\n\nLink: https://x.dev"]
+    card = store.get("p1")
+    assert card is not None
+    assert card.summary == "No notes on this page. Link: https://x.dev"
+    assert chat.chat.await_count == 0
+
+
+async def test_title_only_page_is_indexed(tmp_path: Path) -> None:
+    store = CardStore(tmp_path / "catalog.json")
+    ing = _make(tmp_path, _chat(), store)
+    coll(ing).get.return_value = {"ids": [], "metadatas": []}
+    await _run(ing, [_bare_page("MLOps guide")], [])
+    assert coll(ing).upsert.call_args.kwargs["documents"] == ["MLOps guide"]
+    card = store.get("p1")
+    assert card is not None and card.summary == "No notes on this page."
+
+
+async def test_failed_fetch_keeps_old_chunks_and_card(tmp_path: Path) -> None:
+    store = CardStore(tmp_path / "catalog.json")
+    store.upsert(_card(edited="t0"))
+    ing = _make(tmp_path, _chat(), store)
+    _chunks_current(ing, "t0")
+    fail = AsyncMock(side_effect=PageFetchError("rate limited"))
+    await _run(ing, [_page(edited="t1")], [], fetch=fail)
+    coll(ing).delete.assert_not_called()
+    coll(ing).upsert.assert_not_called()
+    kept = store.get("p1")
+    assert kept is not None and kept.last_edited_time == "t0"
+    assert ing.page_failures == 1
+
+
+async def test_embedding_failure_keeps_old_chunks(tmp_path: Path) -> None:
+    ing = _make(tmp_path, None, None)
+    _chunks_current(ing, "t0")
+    ing._config.ingestion.chunk_size = 5
+    ing._llm = AsyncMock(embed=AsyncMock(side_effect=[[0.5], RuntimeError("down")]))
+    body = [TextBlock("paragraph", "aaaaa"), TextBlock("paragraph", "bbbbb")]
+    await _run(ing, [_page(edited="t1")], body)
+    coll(ing).delete.assert_not_called()
+    coll(ing).upsert.assert_not_called()
+    assert ing.page_failures == 1
+
+
+@pytest.mark.parametrize(
+    ("old_doc", "kept"), [("Cats\n\n[Image: chart]", True), ("Cats", False)]
+)
+async def test_unreadable_image_never_replaces_its_old_text(
+    tmp_path: Path, old_doc: str, kept: bool
+) -> None:
+    ing = _make(tmp_path, None, None)
+    _chunks_current(ing, "t0")
+    coll(ing).get.return_value["documents"] = [old_doc]
+    fetch = AsyncMock(side_effect=functools.partial(_fail_image, ing))
+    await _run(ing, [_page(edited="t1")], [], fetch=fetch)
+    assert coll(ing).upsert.called is not kept
+
+
+async def test_emptied_page_is_removed_from_index_and_catalog(tmp_path: Path) -> None:
+    store = CardStore(tmp_path / "catalog.json")
+    store.upsert(_card(edited="t0"))
+    ing = _make(tmp_path, _chat(), store)
+    _chunks_current(ing, "t0")
+    page = {**_bare_page(""), "last_edited_time": "t1"}
+    await _run(ing, [page], [])
+    coll(ing).delete.assert_called_once_with(ids=["p1_chunk_0"])
+    assert store.get("p1") is None
 
 
 async def test_child_page_ids_and_parent_recorded(tmp_path: Path) -> None:
