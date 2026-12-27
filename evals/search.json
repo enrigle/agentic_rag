@@ -1,0 +1,253 @@
+[
+  {
+    "id": "pool-pump-hours",
+    "query": "how long should the pump run after shock chlorination?",
+    "translated_query": "¿cuántas horas debe funcionar la depuradora después de la supercloración?",
+    "expected_pages": [
+      "Supercloración"
+    ]
+  },
+  {
+    "id": "pool-floculante",
+    "query": "¿cuánto floculante echo en la piscina?",
+    "translated_query": "how much flocculant do I put in the pool?",
+    "expected_pages": [
+      "Floculante"
+    ]
+  },
+  {
+    "id": "pool-backwash",
+    "query": "¿cómo hago el lavado del filtro después de pasar el limpiafondos?",
+    "translated_query": "how do I backwash the filter after vacuuming the pool?",
+    "expected_pages": [
+      "Después del limpia fondos"
+    ]
+  },
+  {
+    "id": "pool-ph-range",
+    "query": "what is the ideal pH for my pool?",
+    "translated_query": "¿cuál es el pH ideal de la piscina?",
+    "expected_pages": [
+      "pH y cloro",
+      "Clarificación"
+    ]
+  },
+  {
+    "id": "pool-alkalinity",
+    "query": "¿cuánto bicarbonato necesito para subir la alcalinidad?",
+    "translated_query": "how much baking soda do I need to raise alkalinity?",
+    "expected_pages": [
+      "Alcalinidad, pH y Cloro"
+    ]
+  },
+  {
+    "id": "pool-gauge",
+    "query": "how do I replace the pressure gauge on the pool filter?",
+    "translated_query": "¿cómo cambio el manómetro del filtro de la piscina?",
+    "expected_pages": [
+      "Cambio manómetro"
+    ]
+  },
+  {
+    "id": "pool-tiles-algae",
+    "query": "¿qué producto mata las algas del gresite?",
+    "translated_query": "which product kills algae on the pool tiles?",
+    "expected_pages": [
+      "Gresites"
+    ]
+  },
+  {
+    "id": "pool-wet-motor",
+    "query": "the pool pump motor got wet, how do I dry it?",
+    "translated_query": "se mojó el motor de la bomba, ¿cómo lo seco?",
+    "expected_pages": [
+      "Secado del motor"
+    ]
+  },
+  {
+    "id": "pool-valves",
+    "query": "¿para qué sirve cada válvula de la piscina?",
+    "translated_query": "what does each pool valve do?",
+    "expected_pages": [
+      "partes de la piscina"
+    ]
+  },
+  {
+    "id": "pool-cloudy",
+    "query": "my pool water is cloudy, what should I do?",
+    "translated_query": "el agua de la piscina está turbia, ¿qué hago?",
+    "expected_pages": [
+      "Clarificación"
+    ]
+  },
+  {
+    "id": "azure-datastore",
+    "query": "what is a datastore in Azure ML?",
+    "translated_query": "¿qué es un datastore en Azure ML?",
+    "expected_pages": [
+      "Azure ML"
+    ]
+  },
+  {
+    "id": "azure-batch-mlflow",
+    "query": "how do I deploy an MLflow model to a batch endpoint?",
+    "translated_query": "¿cómo despliego un modelo MLflow en un batch endpoint?",
+    "expected_pages": [
+      "Azure ML"
+    ]
+  },
+  {
+    "id": "k8s-min-nodes",
+    "query": "how many nodes should a production Kubernetes cluster have?",
+    "translated_query": "¿cuántos nodos debe tener un clúster de Kubernetes en producción?",
+    "expected_pages": [
+      "Kubernetes overview"
+    ]
+  },
+  {
+    "id": "k8s-pod",
+    "query": "what is the atomic unit in Kubernetes?",
+    "translated_query": "¿cuál es la unidad atómica en Kubernetes?",
+    "expected_pages": [
+      "Kubernetes overview"
+    ]
+  },
+  {
+    "id": "tfidf-one-term",
+    "query": "does idf change the ranking of one-term queries?",
+    "translated_query": "¿afecta idf al ranking de consultas de un solo término?",
+    "expected_pages": [
+      "tf-idf"
+    ]
+  },
+  {
+    "id": "bm25-goal",
+    "query": "what is the goal of Okapi BM25?",
+    "translated_query": "¿cuál es el objetivo de Okapi BM25?",
+    "expected_pages": [
+      "From Boolean to Ranked Retrieval"
+    ]
+  },
+  {
+    "id": "pageindex",
+    "query": "how does PageIndex do RAG without a vector database?",
+    "translated_query": "¿cómo hace RAG PageIndex sin base de datos vectorial?",
+    "expected_pages": [
+      "Vectorless RAG"
+    ]
+  },
+  {
+    "id": "santander-governance",
+    "query": "how does Santander review projects before open-sourcing them?",
+    "translated_query": "¿cómo revisa Santander los proyectos antes de publicarlos como open source?",
+    "expected_pages": [
+      "Santander AI"
+    ]
+  },
+  {
+    "id": "autoresearch-loop",
+    "query": "how does Karpathy's autoresearch run experiments overnight?",
+    "translated_query": "¿cómo hace experimentos por la noche el autoresearch de Karpathy?",
+    "expected_pages": [
+      "Karpathy Repo"
+    ]
+  },
+  {
+    "id": "loop-engineering",
+    "query": "what is loop engineering?",
+    "translated_query": "¿qué es loop engineering?",
+    "expected_pages": [
+      "Loop Engineer"
+    ]
+  },
+  {
+    "id": "graphify",
+    "query": "what does the /graphify skill do?",
+    "translated_query": "¿qué hace la skill /graphify?",
+    "expected_pages": [
+      "Graphify karpathy"
+    ]
+  },
+  {
+    "id": "general-magic-director",
+    "query": "who directed the General Magic movie?",
+    "translated_query": "¿quién dirigió la película General Magic?",
+    "expected_pages": [
+      "General Magic the Movie"
+    ]
+  },
+  {
+    "id": "jane-eyre-selfie",
+    "query": "what do selfies have to do with Jane Eyre?",
+    "translated_query": "¿qué tienen que ver los selfies con Jane Eyre?",
+    "expected_pages": [
+      "Jane Eyre and the Invention of Self"
+    ]
+  },
+  {
+    "id": "rag-production",
+    "query": "¿por qué fallan los sistemas RAG en producción?",
+    "translated_query": "why do RAG systems fail in production?",
+    "expected_pages": [
+      "Production RAG system"
+    ]
+  },
+  {
+    "id": "plugin-hooks",
+    "query": "why should I not add a hooks field to plugin.json?",
+    "translated_query": "¿por qué no debo añadir el campo hooks a plugin.json?",
+    "expected_pages": [
+      "Claude Repo Complete",
+      "Everything claude",
+      "Claude repo template"
+    ]
+  },
+  {
+    "id": "table-speckit-clarify",
+    "query": "which spec-kit command clarifies underspecified areas?",
+    "translated_query": "¿qué comando de spec-kit aclara las áreas poco especificadas?",
+    "expected_pages": [
+      "SDD - spec driven development"
+    ]
+  },
+  {
+    "id": "table-pr-babysitter",
+    "query": "how often does the PR Babysitter loop run?",
+    "translated_query": "¿cada cuánto se ejecuta el loop PR Babysitter?",
+    "expected_pages": [
+      "Loop Engineer"
+    ]
+  },
+  {
+    "id": "table-judge-prompt",
+    "query": "which skill helps me design an LLM-as-judge evaluator?",
+    "translated_query": "¿qué skill me ayuda a diseñar un evaluador LLM-as-judge?",
+    "expected_pages": [
+      "Evals skills"
+    ]
+  },
+  {
+    "id": "missing-mattpocock",
+    "query": "what do I have about mattpocock?",
+    "translated_query": "¿qué tengo sobre mattpocock?",
+    "expected_pages": [
+      "mattpocock/skills"
+    ]
+  },
+  {
+    "id": "missing-bmad",
+    "query": "what is the link to the BMAD method docs?",
+    "translated_query": "¿cuál es el enlace a la documentación del método BMAD?",
+    "expected_pages": [
+      "Getting Started | BMAD Method"
+    ]
+  },
+  {
+    "id": "missing-llm-wiki",
+    "query": "do I have the llm-wiki gist?",
+    "translated_query": "¿tengo el gist llm-wiki?",
+    "expected_pages": [
+      "llm-wiki · GitHub"
+    ]
+  }
+]

@@ -125,6 +125,7 @@ AZURE_OPENAI_ENDPOINT=https://<your-resource>.openai.azure.com/
 # Edit evals/queries.json with your test queries, then:
 uv run python scripts/eval.py           # run queries and rate answers interactively
 uv run python scripts/eval.py --report  # print pass-rate summary from saved results
+uv run python scripts/eval.py --search  # page ranks vs. baseline, no LLM calls
 ```
 
 Results saved to `evals/results.jsonl`.

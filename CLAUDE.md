@@ -23,6 +23,8 @@ uv run python scripts/main.py "your question"
 uv run python scripts/eval.py
 uv run python scripts/eval.py --report
 uv run python scripts/eval.py --auto      # automated pass/fail checks; exit 1 on any fail
+uv run python scripts/eval.py --search    # page ranks only, no LLM calls; exit 1 if worse than baseline
+uv run python scripts/eval.py --search --save  # accept current ranks as the new baseline
 
 # Lint & format
 ruff format . && ruff check . --fix

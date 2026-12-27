@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Search-only eval** — `scripts/eval.py --search` checks which page is found, and at which rank, with no LLM call; exits 1 when a question gets worse than `evals/search_baseline.json`
 - **Pre-commit hook** — ruff-format, ruff check, and pytest run automatically on every `git commit`; `pre-commit>=3.7` added to dev dependencies
 - **Source deduplication in `HybridRetriever`** — multiple chunks from the same Notion page now collapse to the best-ranked chunk, preventing duplicate sources in results
 

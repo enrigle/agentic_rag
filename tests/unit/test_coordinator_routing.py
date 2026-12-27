@@ -447,3 +447,15 @@ async def test_both_route_list_keeps_incomplete_note(tmp_path: Path) -> None:
     )
     r = await coord.query("what do I know")
     assert r.answer.endswith("Found 2 pages; this list may be incomplete.")
+
+
+async def test_search_notes_uses_rag_only_and_calls_no_llm(tmp_path: Path) -> None:
+    rag, web = _source("rag", [_sr("p1_chunk_0")]), _source("web", [_sr("w")])
+    coord, llm, _, _ = _build(tmp_path, [_d("chunks")], [rag, web])
+
+    results = await coord.search_notes("q", "translated")
+
+    assert [r.id for r in results] == ["p1_chunk_0"]
+    assert [c.args[0] for c in rag.search.await_args_list] == ["q", "translated"]
+    web.search.assert_not_awaited()
+    llm.chat.assert_not_awaited()

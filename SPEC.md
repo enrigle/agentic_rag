@@ -59,7 +59,8 @@ agentic_rag/
 │   ├── cache/
 │   │   └── semantic_cache.py  # Redis-backed embedding-similarity cache
 │   ├── evaluation/
-│   │   └── evaluator.py     # CLI evaluator over evals/queries.json
+│   │   ├── evaluator.py     # CLI evaluator over evals/queries.json
+│   │   └── search_eval.py   # Page-rank check over evals/search.json, no LLM
 │   ├── feedback/
 │   │   ├── judge.py         # LLM-as-judge: classifies failure categories
 │   │   ├── optimizer.py     # Tunes config from feedback; lists KB gaps
