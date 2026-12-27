@@ -180,7 +180,7 @@ flowchart TD
     FB["Feedback\napp.py"] --> ST["feedback.store\nfeedback.db"]
     ST --> J["feedback.judge\nfailure classifier"]
     ST --> O["feedback.optimizer"]
-    O --> CFG["config/default.yaml\nfeedback_config.json"]
+    O --> CFG["config/default.yaml"]
   end
 ```
 
@@ -215,7 +215,6 @@ repo/
 ├── chroma_db/         # ChromaDB vector index (generated; `chroma_path` in config)
 ├── bm25_index/        # BM25 index (generated; `bm25_path` in config)
 ├── data/
-│   ├── feedback_config.json  # few-shot examples (auto-written by optimizer)
 │   └── feedback.db        # SQLite feedback store (gitignored)
 ├── evals/
 │   ├── queries.json   # eval inputs

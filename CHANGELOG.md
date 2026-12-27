@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Pre-commit hook** — ruff-format, ruff check, and pytest run automatically on every `git commit`; `pre-commit>=3.7` added to dev dependencies
 - **Source deduplication in `HybridRetriever`** — multiple chunks from the same Notion page now collapse to the best-ranked chunk, preventing duplicate sources in results
 
+### Removed
+- **Few-shot examples in the answer prompt** — old thumbs-up answers put wrong facts into unrelated prompts; ratings are still stored
+
 ### Changed
 - `[tool.ruff.lint.per-file-ignores]` added to `pyproject.toml` — suppresses E402 for `app.py` (intentional logging-before-imports pattern)
 

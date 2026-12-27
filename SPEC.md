@@ -62,7 +62,7 @@ agentic_rag/
 │   │   └── evaluator.py     # CLI evaluator over evals/queries.json
 │   ├── feedback/
 │   │   ├── judge.py         # LLM-as-judge: classifies failure categories
-│   │   ├── optimizer.py     # Tunes config from feedback; writes few-shot examples
+│   │   ├── optimizer.py     # Tunes config from feedback; lists KB gaps
 │   │   └── store.py         # SQLite CRUD for FeedbackEntry
 │   ├── ingestion/
 │   │   ├── base.py          # BaseIngester protocol
@@ -103,7 +103,6 @@ agentic_rag/
 ├── data/
 │   ├── chroma_db/           # ChromaDB vector index (generated)
 │   ├── bm25_index/          # BM25 index (generated)
-│   ├── feedback_config.json # Auto-written few-shot examples (by optimizer)
 │   └── feedback.db          # SQLite feedback store (gitignored)
 ├── Dockerfile               # python:3.12-slim-bookworm, two-stage layer cache
 ├── docker-compose.yml       # app + redis services
@@ -169,7 +168,7 @@ above `min_similarity`, `HybridRetriever` returns `[]` regardless of BM25 hits.
 RAGConfig
 ├── LLMConfig          (model, embed_model, base_url, request_timeout)
 ├── RetrieverConfig    (min_similarity, top_n, rrf_k, bm25_top_k, reranker_model, reranker_top_k,
-│                       reranker_min_score, few_shot_max)
+│                       reranker_min_score)
 ├── IngestionConfig    (chunk_size, chunk_overlap, vision_model)
 ├── GroqConfig         (model, api_key) + is_configured()
 ├── AzureOpenAIConfig  (endpoint, api_key, deployment, api_version) + is_configured()
@@ -187,8 +186,7 @@ Unknown YAML keys are silently ignored (`_parse_sub` filters to known dataclass 
 Missing keys use dataclass defaults. Invalid YAML falls back to all defaults with a warning.
 An invalid `embed_backend` (not `ollama` / `sentence_transformers`) raises `ValueError`.
 
-**Data paths:** `chroma_path`, `bm25_path`, `feedback_db_path` (default `data/feedback.db`) and
-`feedback_config_path` (default `data/feedback_config.json`) are top-level keys. Relative values
+**Data paths:** `chroma_path`, `bm25_path`, and `feedback_db_path` (default `data/feedback.db`) are top-level keys. Relative values
 are resolved against the project root, not the process working directory, so starting the app
 from another folder cannot create a second, empty index or feedback DB. Absolute values (Docker's
 `/app/data/...`) are used as-is. The feedback store and optimizer take these paths as parameters;
@@ -356,16 +354,14 @@ Result is written back to the SQLite row via `update_category()`.
 
 ### 9.3 Optimizer (`feedback/optimizer.py`)
 
-`apply_optimization(entries)` runs three steps:
+`apply_optimization(entries)` runs two steps:
 1. **Retrieval param tuning:** Computes median `top_similarity` (best query–chunk cosine, the same
    scale as `min_similarity`) for thumbs-up and thumbs-down entries; entries without one (web
    answers, legacy rows) are skipped. `top_score` is not used: after reranking it is a
    cross-encoder logit. Suggests `min_similarity = (median_up + median_down) / 2` and edits that
    one line in the active config file (`RAG_CONFIG_PATH` or `config/default.yaml`), keeping
    comments. The UI then rebuilds the cached pipeline.
-2. **Few-shot examples:** Takes the most recent thumbs-up `(query, answer)` pairs (up to
-   `few_shot_max`). Writes to `data/feedback_config.json`. These are loaded at synthesis time.
-3. **KB gaps:** Returns queries classified as `missing_content` for the user to act on.
+2. **KB gaps:** Returns queries classified as `missing_content` for the user to act on.
 
 **Why median, not mean:** Score distributions can be skewed by outliers. Median is more robust.
 

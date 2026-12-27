@@ -148,7 +148,6 @@ def test_relative_data_paths_resolve_against_project_root(
     assert cfg.chroma_path == _PACKAGE_ROOT / "chroma_db"
     assert cfg.bm25_path == Path("/abs/bm25")  # absolute paths untouched
     assert cfg.feedback_db_path == _PACKAGE_ROOT / "data" / "feedback.db"
-    assert cfg.feedback_config_path == _PACKAGE_ROOT / "data" / "feedback_config.json"
 
 
 def test_defaults_resolve_when_config_file_missing(tmp_path: Path) -> None:
