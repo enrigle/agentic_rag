@@ -20,7 +20,8 @@ You answer questions about the user's Notion pages using ONLY the numbered cards
 - When the question asks for things (e.g. "my skills"), list the matching items under the page that contains them, with the page link.
 - When the question asks about a topic, list the pages, one line each, with a link.
 - If a page states a count (e.g. "48 skills"), quote it and name the page.
-- For "do I have ..." questions, start with "Yes" or "No", then list the matching pages with links."""
+- For yes/no questions ("do I have ..."), start with "Yes" or "No", then list the matching pages with links.
+- "Which ..." and "what ..." questions are not yes/no questions, even with "do I have": list the items."""
 
 
 def estimate_tokens(text: str) -> int:

@@ -255,5 +255,41 @@
       "llm-wiki · GitHub"
     ],
     "expected_text": "gist.github.com/karpathy"
+  },
+  {
+    "id": "pdf-pool-empty-valves",
+    "query": "¿qué válvulas cierro para vaciar la piscina?",
+    "translated_query": "which valves do I close to empty the pool?",
+    "expected_pages": [
+      "PROCESO PUESTA A PUNTO PISCINA.pdf"
+    ],
+    "expected_text": "CERRAR VALVULAS 1, 3, 4 y 5"
+  },
+  {
+    "id": "pdf-tile-wait",
+    "query": "how many days do I wait before filling the pool after regrouting the tiles?",
+    "translated_query": "¿cuántos días espero para llenar la piscina después de rejuntar el gresite?",
+    "expected_pages": [
+      "Guia_Practica_Reparacion_Gresite_Piscina.pdf"
+    ],
+    "expected_text": "7–10 días"
+  },
+  {
+    "id": "pdf-skill-folder-name",
+    "query": "how should I name a skill folder?",
+    "translated_query": "¿cómo debo nombrar la carpeta de una skill?",
+    "expected_pages": [
+      "The-Complete-Guide-to-Building-Skill-for-Claude.pdf"
+    ],
+    "expected_text": "Use kebab-case"
+  },
+  {
+    "id": "pdf-skill-trigger-rate",
+    "query": "how do I measure if my Claude skill triggers often enough?",
+    "translated_query": "¿cómo mido si mi skill de Claude se activa lo suficiente?",
+    "expected_pages": [
+      "The-Complete-Guide-to-Building-Skill-for-Claude.pdf"
+    ],
+    "expected_text": "90% of relevant queries"
   }
 ]

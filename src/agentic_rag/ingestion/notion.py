@@ -7,12 +7,14 @@ import logging
 import os
 import urllib.request
 from typing import Any, Mapping
+from urllib.parse import unquote, urlparse
 
 import chromadb
 import ollama
 import pytesseract
 from dotenv import load_dotenv
 from PIL import Image
+from pypdf import PdfReader
 from notion_client import AsyncClient
 from notion_client.errors import APIErrorCode, APIResponseError
 from notion_client.helpers import async_collect_paginated_api
@@ -62,10 +64,17 @@ class PageFetchError(RuntimeError):
     """A page could not be read completely, so it must not replace the old copy."""
 
 
-def _download_image(url: str) -> bytes:
-    """Fetch image bytes (blocking; run in an executor)."""
+def _download(url: str) -> bytes:
+    """Fetch file bytes (blocking; run in an executor)."""
     with urllib.request.urlopen(url, timeout=10) as resp:
         return resp.read()  # type: ignore[no-any-return]
+
+
+def _pdf_lines(data: bytes) -> list[str]:
+    """Non-empty text lines of a PDF (blocking; run in an executor)."""
+    pages = PdfReader(io.BytesIO(data)).pages
+    text = "\n".join(page.extract_text() for page in pages)
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def _ocr_image(image_bytes: bytes) -> str:
@@ -180,29 +189,34 @@ class NotionIngester(BaseIngester):
             )
             last_edited_time: str = page.get("last_edited_time", "")
 
-            needs_chunks = True
+            read_pdfs = self._config.ingestion.allows_pdfs(page_id)
+            existing = self._collection.get(
+                where={"page_id": page_id}, include=["metadatas"]
+            )
+            old_meta: Mapping[str, Any] = next(iter(existing["metadatas"] or []), {})
+            pdf_rule_changed = bool(old_meta) and read_pdfs != bool(
+                old_meta.get("pdfs_read")
+            )
+            if pdf_rule_changed and not read_pdfs:
+                # The page left the allow list: its PDF text goes first, so no later
+                # failure (Notion, embedding, card) can leave it behind.
+                self._forget_page(page_id)
             # Skip unchanged pages unless doing a full re-index
-            if not full:
-                existing = self._collection.get(
-                    where={"page_id": page_id},
-                    include=["metadatas"],
-                )
-                _existing_metas: list[Mapping[str, Any]] = list(
-                    existing["metadatas"] or []
-                )
-                if (
-                    existing["ids"]
-                    and _existing_metas
-                    and _existing_metas[0].get("last_edited_time") == last_edited_time
-                    and _existing_metas[0].get("doc_format") == INDEX_DOC_FORMAT
-                ):
-                    needs_chunks = False
+            needs_chunks = (
+                full
+                or pdf_rule_changed
+                or old_meta.get("last_edited_time") != last_edited_time
+                or old_meta.get("doc_format") != INDEX_DOC_FORMAT
+            )
 
             needs_card = False
             if catalog_on:
                 card = self._card_store.get(page_id)  # type: ignore[union-attr]
                 needs_card = (
-                    full or card is None or card.last_edited_time != last_edited_time
+                    full
+                    or pdf_rule_changed
+                    or card is None
+                    or card.last_edited_time != last_edited_time
                 )
             if not (needs_chunks or needs_card):
                 logger.debug("Page '%s' unchanged — skipping", title)
@@ -212,7 +226,11 @@ class NotionIngester(BaseIngester):
             image_failures = self._image_failures
             try:
                 body = await self._fetch_text_from_blocks(
-                    notion, ollama_client, page_id, child_ids=child_ids
+                    notion,
+                    ollama_client,
+                    page_id,
+                    child_ids=child_ids,
+                    read_pdfs=read_pdfs,
                 )
             except PageFetchError as exc:
                 self.page_failures += 1
@@ -221,9 +239,7 @@ class NotionIngester(BaseIngester):
             fields = field_lines(page)
             if not title and not body:
                 logger.debug("Page %s has no title, link or text — removing", page_id)
-                self._delete_page_chunks(page_id)
-                if card_store is not None:
-                    card_store.delete({page_id})
+                self._forget_page(page_id)
                 continue
             if (
                 not body
@@ -235,6 +251,9 @@ class NotionIngester(BaseIngester):
                 continue
             blocks = [TextBlock("paragraph", line) for line in fields] + body
 
+            if pdf_rule_changed and card_store is not None:
+                # If the new card fails, a missing card is retried; an old one is not.
+                card_store.delete({page_id})
             if needs_card and await self._build_card(
                 page, title, page_url, body, fields, child_ids
             ):
@@ -285,6 +304,7 @@ class NotionIngester(BaseIngester):
                         "page_id": page_id,
                         "last_edited_time": last_edited_time,
                         "doc_format": INDEX_DOC_FORMAT,
+                        "pdfs_read": read_pdfs,
                     }
                 )
 
@@ -341,6 +361,13 @@ class NotionIngester(BaseIngester):
         existing = self._collection.get(where={"page_id": page_id}, include=[])
         if existing["ids"]:
             self._collection.delete(ids=existing["ids"])
+
+    def _forget_page(self, page_id: str) -> None:
+        """Remove the page's chunks and card now, and save the catalog."""
+        self._delete_page_chunks(page_id)
+        if self._card_store is not None:
+            self._card_store.delete({page_id})
+            self._card_store.save()
 
     def _has_image_text(self, page_id: str) -> bool:
         old = self._collection.get(where={"page_id": page_id}, include=["documents"])
@@ -451,6 +478,28 @@ class NotionIngester(BaseIngester):
             return
         BM25Retriever(self._config).rebuild(ids, documents)
 
+    async def _read_pdf(self, block: dict[str, Any]) -> list[TextBlock]:
+        """Text of a pdf/file block; [] if the file is not a PDF.
+
+        Raises:
+            PageFetchError: If the PDF cannot be downloaded or parsed.
+        """
+        data = block.get(block["type"], {})
+        url = (data.get("file") or data.get("external") or {}).get("url", "")
+        path = unquote(urlparse(url).path)
+        name = data.get("name") or path.rsplit("/", 1)[-1]
+        if block["type"] == "file" and not path.lower().endswith(".pdf"):
+            return []
+        loop = asyncio.get_running_loop()
+        try:
+            content = await loop.run_in_executor(None, _download, url)
+            lines = await loop.run_in_executor(None, _pdf_lines, content)
+        except Exception as exc:  # noqa: BLE001 - pypdf raises many error types
+            raise PageFetchError(f"could not read PDF {name!r}: {exc}") from exc
+        if not lines:
+            logger.warning("PDF %r has no text (scanned?)", name)
+        return [TextBlock("paragraph", t) for t in (f"[PDF: {name}]", *lines)]
+
     async def _caption_image(
         self, ollama_client: ollama.AsyncClient | None, url: str
     ) -> str:
@@ -465,7 +514,7 @@ class NotionIngester(BaseIngester):
         try:
             loop = asyncio.get_running_loop()
             image_bytes = await loop.run_in_executor(
-                None, functools.partial(_download_image, url)
+                None, functools.partial(_download, url)
             )
 
             if ollama_client is None:
@@ -524,6 +573,7 @@ class NotionIngester(BaseIngester):
         depth: int = 0,
         max_depth: int = 10,
         child_ids: list[str] | None = None,
+        read_pdfs: bool = False,
     ) -> list[TextBlock]:
         """Recursively extract typed text blocks from all Notion blocks.
 
@@ -568,6 +618,11 @@ class NotionIngester(BaseIngester):
                     )
                 continue
 
+            if block_type in ("pdf", "file"):
+                if read_pdfs:
+                    typed_lines.extend(await self._read_pdf(block))
+                continue
+
             if block_type == "table":
                 rows = await self._list_children(notion, block["id"])
                 has_header = bool(block.get("table", {}).get("has_column_header"))
@@ -581,10 +636,20 @@ class NotionIngester(BaseIngester):
             if block_type == "child_database":
                 continue
 
+            # A synced copy shows blocks of another page, which may not be allowed.
+            synced = block.get("synced_block") or {}
+            nested_pdfs = read_pdfs and not synced.get("synced_from")
+
             # Recursively fetch nested children (toggles, callouts, nested lists, etc.)
             if block.get("has_children"):
                 child_blocks = await self._fetch_text_from_blocks(
-                    notion, ollama_client, block["id"], depth + 1, max_depth, child_ids
+                    notion,
+                    ollama_client,
+                    block["id"],
+                    depth + 1,
+                    max_depth,
+                    child_ids,
+                    nested_pdfs,
                 )
                 typed_lines.extend(child_blocks)
 

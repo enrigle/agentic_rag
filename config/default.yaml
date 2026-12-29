@@ -30,6 +30,12 @@ ingestion:
   chunk_size: 800
   chunk_overlap: 100
   vision_model: ""
+  # Only PDFs on these Notion pages are read. Never add a page that holds
+  # personal documents (taxes, IDs, invoices): its text can be sent to Groq.
+  pdf_page_ids:
+    - 331a5678-d09e-8149-a259-e5fb96d35299  # pool start-up process
+    - 316a5678-d09e-8186-a569-fada51fa99ce  # pool tile repair guide
+    - 322a5678-d09e-81b7-9a97-c15033972a55  # guide to building Claude skills
 
 groq:
   model: "openai/gpt-oss-20b"
