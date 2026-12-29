@@ -12,7 +12,7 @@ import pytest
 
 from agentic_rag.catalog.generate import CardFields
 from agentic_rag.catalog.store import CardStore, PageCard
-from agentic_rag.config import CatalogConfig
+from agentic_rag.config import CatalogConfig, IngestionConfig
 from agentic_rag.ingestion.chunker import TextBlock
 from agentic_rag.ingestion.notion import (
     INDEX_DOC_FORMAT,
@@ -48,9 +48,9 @@ def _make(
         ing = NotionIngester(
             MagicMock(), AsyncMock(embed=AsyncMock(return_value=[0.5])), chat, store
         )
-    ing._config.ingestion.vision_model = ""
-    ing._config.ingestion.chunk_size = 1000
-    ing._config.ingestion.chunk_overlap = 100
+    ing._config.ingestion = IngestionConfig(
+        chunk_size=1000, chunk_overlap=100, vision_model=""
+    )
     ing._config.catalog = CatalogConfig()
     ing._collection = MagicMock()
     ing._rebuild_bm25 = MagicMock()  # type: ignore[method-assign]
@@ -105,6 +105,7 @@ async def _run(
     child_ids: list[str] | None = None,
     sleep: AsyncMock | None = None,
     fetch: AsyncMock | None = None,
+    full: bool = False,
 ) -> AsyncMock:
     fetch = fetch or AsyncMock(side_effect=_fake_fetch(blocks, child_ids or []))
     with (
@@ -118,7 +119,7 @@ async def _run(
         patch("agentic_rag.catalog.generate.asyncio.sleep", AsyncMock()),
         patch("agentic_rag.ingestion.notion.asyncio.sleep", sleep or AsyncMock()),
     ):
-        await ing.ingest()
+        await ing.ingest(full=full)
     return fetch
 
 
@@ -357,3 +358,63 @@ async def test_success_resets_consecutive_failures(tmp_path: Path) -> None:
     assert gen.await_count == 6
     assert ing.card_failures == 4
     assert len(store.all()) == 2
+
+
+@pytest.mark.parametrize(
+    ("allowed", "stored", "refreshed"),
+    [
+        (True, False, True),
+        (True, True, False),
+        (False, True, True),
+        (False, None, False),
+    ],
+)
+async def test_allow_list_change_refreshes_unchanged_page(
+    tmp_path: Path, allowed: bool, stored: bool | None, refreshed: bool
+) -> None:
+    ing = _make(tmp_path, None, None)
+    ing._config.ingestion.pdf_page_ids = ["p1"] if allowed else []
+    _chunks_current(ing)
+    if stored is not None:  # None: indexed before this field existed
+        coll(ing).get.return_value["metadatas"][0]["pdfs_read"] = stored
+    fetch = await _run(ing, [_page()], [TextBlock("paragraph", "x")])
+    assert (fetch.await_count == 1) is refreshed
+    if refreshed:
+        assert fetch.await_args is not None
+        assert fetch.await_args.kwargs["read_pdfs"] is allowed
+        meta = coll(ing).upsert.call_args.kwargs["metadatas"][0]
+        assert meta["pdfs_read"] is allowed
+
+
+def _pdf_rule(ing: NotionIngester, stored: bool, allowed: bool) -> None:
+    _chunks_current(ing)
+    coll(ing).get.return_value["metadatas"][0]["pdfs_read"] = stored
+    ing._config.ingestion.pdf_page_ids = ["p1"] if allowed else []
+
+
+@pytest.mark.parametrize("full", [True, False])
+async def test_removed_pdf_text_is_deleted_even_if_the_refresh_fails(
+    tmp_path: Path, full: bool
+) -> None:
+    store = CardStore(tmp_path / "catalog.json")
+    store.upsert(_card())
+    ing = _make(tmp_path, _chat(), store)
+    _pdf_rule(ing, stored=True, allowed=False)
+    fail = AsyncMock(side_effect=PageFetchError("rate limited"))
+    await _run(ing, [_page()], [], fetch=fail, full=full)
+    coll(ing).delete.assert_called_once_with(ids=["p1_chunk_0"])
+    assert CardStore(tmp_path / "catalog.json").get("p1") is None
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_failed_card_after_allow_list_change_leaves_no_stale_card(
+    tmp_path: Path, allowed: bool
+) -> None:
+    # A missing card is rebuilt on the next sync; a stale one would stay.
+    store = CardStore(tmp_path / "catalog.json")
+    store.upsert(_card())
+    chat = AsyncMock(chat=AsyncMock(side_effect=RuntimeError("429")))
+    ing = _make(tmp_path, chat, store)
+    _pdf_rule(ing, stored=not allowed, allowed=allowed)
+    await _run(ing, [_page()], [TextBlock("paragraph", "x")])
+    assert store.get("p1") is None

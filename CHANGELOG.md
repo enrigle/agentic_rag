@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **PDF text from an allow list** — PDFs are read only on pages in `ingestion.pdf_page_ids`; all other PDFs are never downloaded
 - **Pages without body text are indexed** — title, fields and link become a chunk and a catalog card, without an LLM call; tables, bookmarks, embeds, link previews and to-dos are indexed too
 - **Search-only eval** — `scripts/eval.py --search` checks which page is found, and at which rank, with no LLM call; exits 1 when a question gets worse than `evals/search_baseline.json`
 - **Pre-commit hook** — ruff-format, ruff check, and pytest run automatically on every `git commit`; `pre-commit>=3.7` added to dev dependencies
@@ -19,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `[tool.ruff.lint.per-file-ignores]` added to `pyproject.toml` — suppresses E402 for `app.py` (intentional logging-before-imports pattern)
 
 ### Fixed
+- **"Which X do I have?" lists the items** — the catalog prompt no longer treats it as a yes/no question
 - **Notion failures no longer damage the index** — block reads are retried; if they still fail, the old copy of the page stays and the next sync tries again
 - **In-app Sync embeds with the configured backend** — `app.py` now uses `make_embed_llm()` (shared with `create_pipeline()`) instead of hardcoding `OllamaLLM`, so ingest and queries always share one embedding space
 - **BM25 index reloads without restart** — `BM25Retriever.search()` detects when ingest rewrote the on-disk index (via `id_map.json` mtime) and reloads it; keyword search picks up newly synced documents in the running app. `NotionIngester` now delegates the rebuild to `BM25Retriever.rebuild()`

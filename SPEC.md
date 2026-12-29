@@ -171,7 +171,7 @@ RAGConfig
 ├── LLMConfig          (model, embed_model, base_url, request_timeout)
 ├── RetrieverConfig    (min_similarity, top_n, rrf_k, bm25_top_k, reranker_model, reranker_top_k,
 │                       reranker_min_score)
-├── IngestionConfig    (chunk_size, chunk_overlap, vision_model)
+├── IngestionConfig    (chunk_size, chunk_overlap, vision_model, pdf_page_ids)
 ├── GroqConfig         (model, api_key) + is_configured()
 ├── AzureOpenAIConfig  (endpoint, api_key, deployment, api_version) + is_configured()
 └── RedisConfig        (url, ttl_seconds, similarity_threshold)
@@ -235,6 +235,11 @@ write and query vectors in the same embedding space. `OpenAICompatLLM.embed()` r
    (saves to disk; live retrievers detect the rewrite via `id_map.json` mtime and reload on next
    `search()` — no process restart needed after an in-app sync).
 
+PDFs: read with `pypdf` only on pages listed in `ingestion.pdf_page_ids`; any other PDF is never
+downloaded. Changing the list refreshes the affected pages on the next sync. A page that
+leaves the list loses its chunks and card first, then is indexed again without PDF text. Cached
+answers can still quote it until `redis.ttl_seconds` passes.
+
 Image blocks: if `ingestion.vision_model` is set, download and caption via Ollama vision model
 (e.g. `llava`); otherwise extract visible text with Tesseract OCR. Uses `ollama.AsyncClient` directly — not `Embedder` — because `Embedder.embed()` does
 not support multimodal inputs.
@@ -243,7 +248,7 @@ Stored document text is `"{page title}\n\n{chunk}"`, so a page title is searchab
 and BM25 even when the chunk body never repeats it.
 
 Chunk IDs: `{page_id}_chunk_{i}`. Metadata stored per chunk: `title`, `source` (URL), `page_id`,
-`last_edited_time`, `doc_format`. `doc_format` is `INDEX_DOC_FORMAT` (currently 3 = title-prefixed
+`last_edited_time`, `doc_format`, `pdfs_read` (page was on the PDF allow list). `doc_format` is `INDEX_DOC_FORMAT` (currently 3 = title-prefixed
 chunks with page fields, tables and links; pages without body text included). Incremental ingest re-embeds a page whose stored `doc_format` differs, even if its
 `last_edited_time` is unchanged; bump the constant whenever the stored text format changes.
 

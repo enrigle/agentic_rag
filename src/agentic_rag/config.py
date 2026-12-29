@@ -41,11 +41,31 @@ class RetrieverConfig:
     reranker_min_score: Optional[float] = -8.0
 
 
+def _bare_id(page_id: str) -> str:
+    """Notion shows ids with and without dashes."""
+    return page_id.replace("-", "").lower()
+
+
 @dataclass
 class IngestionConfig:
     chunk_size: int = 800
     chunk_overlap: int = 100
     vision_model: str = "llava"
+    # Notion pages whose PDFs may be read. PDFs anywhere else are never opened,
+    # so a personal document stays private unless its page is added here.
+    pdf_page_ids: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.pdf_page_ids is None:  # YAML key left empty
+            self.pdf_page_ids = []
+        if not isinstance(self.pdf_page_ids, list) or not all(
+            isinstance(i, str) for i in self.pdf_page_ids
+        ):
+            raise ValueError("ingestion.pdf_page_ids must be a list of page id strings")
+
+    def allows_pdfs(self, page_id: str) -> bool:
+        allowed = {_bare_id(i) for i in self.pdf_page_ids}
+        return _bare_id(page_id) in allowed
 
 
 @dataclass

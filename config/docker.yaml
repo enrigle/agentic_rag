@@ -21,6 +21,7 @@ ingestion:
   chunk_size: 800
   chunk_overlap: 100
   vision_model: ""
+  pdf_page_ids: []  # Notion pages whose PDFs may be read; see default.yaml
 
 groq:
   model: "openai/gpt-oss-20b"

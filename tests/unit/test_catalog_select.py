@@ -205,3 +205,9 @@ def test_cited_card_indices_needs_three_item_matches() -> None:
 def test_cited_card_indices_ignores_short_items() -> None:
     cards = [_with_items("a", ["ai", "ml", "go", "/plan"])]
     assert cited_card_indices("ai ml go /plan", cards) == []
+
+
+def test_prompt_treats_which_do_i_have_as_a_list_question() -> None:
+    # "which eval skills do I have?" was answered with "Yes" and a link only.
+    prompt = build_catalog_prompt("q", [], [], [])
+    assert '"Which ..." and "what ..." questions are not yes/no questions' in prompt
